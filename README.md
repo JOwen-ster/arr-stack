@@ -2,6 +2,10 @@
 
 Interactive, TRaSH-Guides-compliant `*arr` stack installer, NAS share discoverer, and auto-configurator for Ubuntu Server (tested on **Ubuntu Server 26.04.1 LTS**).
 
+```bash
+curl -fsSL https://raw.githubusercontent.com/JOwen-ster/arr-stack/main/install.sh | sudo bash
+```
+
 ## Features
 
 - **Guided TUI Wizard with Checkboxes ("Ticks")**: Choose upfront between **Standard Mode** (no VPN) or **Gluetun VPN Kill-Switch Mode**, then toggle which services to install or remove:
