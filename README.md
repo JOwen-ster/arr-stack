@@ -1,4 +1,4 @@
-# automated_arr
+# arr-stack
 
 Interactive, TRaSH-Guides-compliant `*arr` stack installer, NAS share discoverer, and auto-configurator for Ubuntu Server (tested on **Ubuntu Server 26.04.1 LTS**).
 

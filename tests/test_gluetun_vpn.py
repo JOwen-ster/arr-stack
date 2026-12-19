@@ -132,7 +132,14 @@ def test_gluetun_secrets_env_and_permissions(tmp_path: Path) -> None:
     write_gluetun_env_file(env, path=env_file)
     assert env_file.exists()
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
-    assert "OPENVPN_USER=proton_user+pmp" in env_file.read_text(encoding="utf-8")
+    assert 'OPENVPN_USER="proton_user+pmp"' in env_file.read_text(encoding="utf-8")
+
+
+def test_gluetun_env_values_survive_compose_parsing(tmp_path: Path) -> None:
+    # Compose expands $VAR and strips " #comments" in unquoted env_file values
+    env_file = tmp_path / ".gluetun.env"
+    write_gluetun_env_file({"OPENVPN_PASSWORD": 'hun$ter #1 "q" \\end\\'}, path=env_file)
+    assert env_file.read_text(encoding="utf-8") == 'OPENVPN_PASSWORD="hun\\$ter #1 \\"q\\" \\\\end\\\\"\n'
 
 
 def test_state_v1_backwards_compat_and_vpn_diff(tmp_path: Path) -> None:

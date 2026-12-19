@@ -234,6 +234,12 @@ def build_gluetun_secret_env(
     return env
 
 
+def _quote_env_value(value: str) -> str:
+    """Double-quote for Compose `env_file:` so `$`, `#`, quotes and backslashes reach Gluetun verbatim."""
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+    return f'"{escaped}"'
+
+
 def write_gluetun_env_file(
     env_vars: dict[str, str],
     *,
@@ -248,7 +254,7 @@ def write_gluetun_env_file(
         path.parent.chmod(0o700)
     except PermissionError:
         pass
-    lines = [f"{k}={v}" for k, v in env_vars.items()]
+    lines = [f"{k}={_quote_env_value(v)}" for k, v in env_vars.items()]
     content = "\n".join(lines) + ("\n" if lines else "")
     tmp = path.with_suffix(".tmp")
     tmp.write_text(content, encoding="utf-8")
