@@ -1,0 +1,216 @@
+# Managed by arr-installer (https://trash-guides.info/ compliant layout)
+# Re-run `sudo bash /opt/arr-stack/src/install.sh` to modify apps, storage, or NAS mounts safely.
+
+services:
+{% if vpn.enabled %}
+  gluetun:
+    image: {{ registry["gluetun"].image }}
+    container_name: gluetun
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - {{ gluetun_env_file }}
+    environment:
+      - TZ=${TZ}
+      - VPN_SERVICE_PROVIDER={{ vpn.provider }}
+      - VPN_TYPE={{ vpn.vpn_type }}
+      - FIREWALL=on
+      - FIREWALL_OUTBOUND_SUBNETS={{ vpn.outbound_subnets }}
+      - UPDATER_PERIOD=24h
+{% if vpn.server_countries %}
+      - SERVER_COUNTRIES={{ vpn.server_countries }}
+{% endif %}
+{% if vpn.server_regions %}
+      - SERVER_REGIONS={{ vpn.server_regions }}
+{% endif %}
+{% if vpn.free_only %}
+      - FREE_ONLY=on
+{% endif %}
+{% if vpn.port_forwarding %}
+      - VPN_PORT_FORWARDING=on
+      - VPN_PORT_FORWARDING_STATUS_FILE=/gluetun/forwarded_port
+{% if vpn.provider == "protonvpn" and not vpn.free_only %}
+      - PORT_FORWARD_ONLY=on
+{% endif %}
+{% if qbit_via_vpn %}
+      - 'VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c ''wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":{% raw %}{{PORTS}}{% endraw %},\"random_port\":false,\"upnp\":false}" http://127.0.0.1:8081/api/v2/app/setPreferences 2>/dev/null || true'''
+{% endif %}
+{% endif %}
+{% if vpn.firewall_vpn_input_ports %}
+      - FIREWALL_VPN_INPUT_PORTS={{ vpn.firewall_vpn_input_ports }}
+{% endif %}
+{% if vpn.provider == "custom" and vpn.vpn_type == "openvpn" %}
+      - OPENVPN_CUSTOM_CONFIG=/gluetun/custom.conf
+{% endif %}
+    volumes:
+      - ${CONFIG_DIR}/gluetun:/gluetun
+{% if qbit_via_vpn or prowlarr_via_vpn %}
+    ports:
+{% if qbit_via_vpn %}
+      - "8081:8081"
+{% endif %}
+{% if prowlarr_via_vpn %}
+      - "9696:9696"
+{% endif %}
+{% endif %}
+    networks:
+      - {{ network }}
+{% endif %}
+{% if "radarr" in apps %}
+  radarr:
+    image: {{ registry["radarr"].image }}
+    container_name: radarr
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - UMASK=002
+    volumes:
+      - ${CONFIG_DIR}/radarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "7878:7878"
+    networks:
+      - {{ network }}
+{% endif %}
+{% if "sonarr" in apps %}
+  sonarr:
+    image: {{ registry["sonarr"].image }}
+    container_name: sonarr
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - UMASK=002
+    volumes:
+      - ${CONFIG_DIR}/sonarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "8989:8989"
+    networks:
+      - {{ network }}
+{% endif %}
+{% if "prowlarr" in apps %}
+  prowlarr:
+    image: {{ registry["prowlarr"].image }}
+    container_name: prowlarr
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - UMASK=002
+    volumes:
+      - ${CONFIG_DIR}/prowlarr:/config
+{% if prowlarr_via_vpn %}
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+{% else %}
+    ports:
+      - "9696:9696"
+    networks:
+      - {{ network }}
+{% endif %}
+{% endif %}
+{% if "qbittorrent" in apps %}
+  qbittorrent:
+    image: {{ registry["qbittorrent"].image }}
+    container_name: qbittorrent
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - UMASK=002
+      - WEBUI_PORT=8081
+      - TORRENTING_PORT=6881
+    volumes:
+      - ${CONFIG_DIR}/qbittorrent:/config
+      - ${MEDIA_ROOT}:/data
+{% if qbit_via_vpn %}
+    # Routed through Gluetun VPN kill-switch (WebUI :8081 published on gluetun; host :6881 closed)
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+{% else %}
+    ports:
+      - "8081:8081"
+      - "6881:6881"
+      - "6881:6881/udp"
+    networks:
+      - {{ network }}
+{% endif %}
+{% endif %}
+{% if "jellyfin" in apps %}
+  jellyfin:
+    image: {{ registry["jellyfin"].image }}
+    container_name: jellyfin
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - ${CONFIG_DIR}/jellyfin:/config
+      - ${MEDIA_ROOT}/media:/data/media{{ ":ro" if jellyfin_media_readonly else "" }}
+    ports:
+      - "8096:8096"
+{% if jellyfin_hw_transcoding and dri_groups %}
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+{% for gid in dri_groups %}
+      - "{{ gid }}"
+{% endfor %}
+{% elif jellyfin_hw_transcoding %}
+    devices:
+      - /dev/dri:/dev/dri
+{% endif %}
+    networks:
+      - {{ network }}
+{% endif %}
+{% if "recyclarr" in apps and ("radarr" in apps or "sonarr" in apps) %}
+  recyclarr:
+    image: {{ registry["recyclarr"].image }}
+    container_name: recyclarr
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ}
+      - CRON_SCHEDULE=@daily
+    volumes:
+      - ${CONFIG_DIR}/recyclarr:/config
+    networks:
+      - {{ network }}
+{% endif %}
+{% if "seerr" in apps %}
+  seerr:
+    image: {{ registry["seerr"].image }}
+    container_name: seerr
+    init: true
+    user: "${PUID}:${PGID}"
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ}
+      - LOG_LEVEL=info
+      - PORT=5055
+    volumes:
+      - ${CONFIG_DIR}/seerr:/app/config
+    ports:
+      - "5055:5055"
+    networks:
+      - {{ network }}
+{% endif %}
+
+networks:
+  {{ network }}:
+    name: {{ network }}
+    driver: bridge
