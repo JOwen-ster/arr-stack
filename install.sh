@@ -12,6 +12,10 @@ STACK_DIR="/opt/arr-stack"
 SRC_DIR="${STACK_DIR}/src"
 VENV_DIR="${STACK_DIR}/.venv"
 
+# apt must never stop for a prompt: needrestart's "restart services?" dialog hung fresh 26.04 installs.
+# Exported so the Python installer's apt and Docker steps inherit it too.
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+
 # Empty when piped from curl
 SELF="${BASH_SOURCE[0]:-}"
 SCRIPT_DIR=""
@@ -30,9 +34,8 @@ run_with_tty() {
 update_source() {
     if ! command -v git >/dev/null 2>&1; then
         echo "==> Installing git..."
-        export DEBIAN_FRONTEND=noninteractive
-        apt-get update -qq
-        apt-get install -y -qq git ca-certificates
+        apt-get update -qq </dev/null
+        apt-get install -y -qq git ca-certificates </dev/null
     fi
 
     if [[ -d "${SRC_DIR}/.git" ]]; then
@@ -70,9 +73,9 @@ main() {
     echo "==> Checking Python 3 and venv/ensurepip support..."
     if ! command -v python3 >/dev/null 2>&1 || ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
         echo "==> Installing python3 and python3-venv..."
-        export DEBIAN_FRONTEND=noninteractive
-        apt-get update -qq
-        apt-get install -y -qq python3 python3-venv python3-pip
+        apt-get update -qq </dev/null
+        # python3-venv bundles pip via ensurepip; python3-pip would drag in gcc/g++ for nothing
+        apt-get install -y -qq --no-install-recommends python3 python3-venv </dev/null
     fi
 
     mkdir -p "${STACK_DIR}"

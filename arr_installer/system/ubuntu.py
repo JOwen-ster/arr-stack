@@ -46,6 +46,8 @@ def run_cmd(
         merged_env.update(env)
     return subprocess.run(
         cmd,
+        # System commands never read the keyboard: a hidden prompt fails fast instead of hanging
+        stdin=subprocess.DEVNULL,
         check=check,
         capture_output=capture,
         text=True,
